@@ -1,156 +1,94 @@
 <div align="center">
 
-<img src="https://raw.githubusercontent.com/muntaha747/muntaha747/master/docs/diagrams/architecture-cicd-v14.svg" width="100%" alt="FinTech Enterprise regional architecture with CI/CD: Edge, App, Data and Ops VPCs, plus the pipelines for Ledger, Notification, Payment, Fraud and BFF"/>
+# 🚀 FinTech Notification Service — CD (GitOps)
+
+### Helm + Argo CD ApplicationSet for five environments, Vault-delivered API key and database secrets, blue-green rollouts.
+
+![Helm](https://img.shields.io/badge/Helm-chart-0F1689?style=for-the-badge&logo=helm) ![Argo CD](https://img.shields.io/badge/Argo%20CD-ApplicationSet-EF7B4D?style=for-the-badge&logo=argo) ![Vault](https://img.shields.io/badge/Vault-API%20key%20+%20DB-FFEC6E?style=for-the-badge&logo=vault) ![Rollouts](https://img.shields.io/badge/Rollouts-blue-green-7C3AED?style=for-the-badge)
 
 </div>
 
-# Notification Service · CD Deployment Pipeline (`FinTech-Notification-CD-Microservice-Project`)
-
-> **Programming language: Node.js.** This is a **Notification Service** microservice (the Java Spring Boot services are the Ledger; this service is written in Node.js).
-
-This repo is the **CD side** of the Notification Service. It receives the image from the CI repo `FinTech-Notification-CI-Microservice-Project`, writes the new image into the environment values in Git, and Argo CD syncs the change to EKS. Git is the single source of truth.
-
-> Status: **planned**. The workflow below is the design this repo will follow. No workflow file is committed yet.
-
 ---
 
-## At a Glance
+## 📖 Overview
 
-| Item | Value |
+GitOps deployment repo for the Notification Service. One Helm chart, five environments (`notification-<env>`), Argo Rollouts blue-green delivery, and all secrets — API key, SMTP/SMS credentials and MySQL password — delivered from HashiCorp Vault through the Vault Secrets Operator. Nothing sensitive ever lives in Git.
+
+## 🏗️ Architecture
+
+![Architecture](docs/diagrams/notification-gitops-deployment.svg)
+
+## 🔄 How It Works
+
+1. CI triggers `deploy.yml` with the new ECR image tag.
+2. The tag is committed to `envs/<env>/values.yaml`.
+3. Argo CD syncs (auto except release) and Rollouts starts the preview pods.
+4. Vault Secrets Operator syncs `secret/notification/app` and `secret/notification/rds` into Kubernetes Secrets.
+5. Init container waits for `mysql-svc` DNS before the app starts.
+6. Human promotes preview to active; release stays manual with selfHeal off.
+
+## 🧰 Tech Stack
+
+| Component | Technology |
 |---|---|
-| Service | Notification Service |
-| Language | Node.js |
-| Repo role | CD (deploy through Git and Argo CD) |
-| Companion repo | `FinTech-Notification-CI-Microservice-Project` |
-| Steps | 12 |
-| Tools | 9 |
-| Diagrams | 12 animated diagrams in `docs/diagrams/` |
+| Packaging | Helm chart (`mychart/`) |
+| GitOps | Argo CD ApplicationSet |
+| Delivery | Argo Rollouts blue-green |
+| Secrets | Vault + VSO (API key + DB) |
+| Database | MySQL `notificationdb` |
+| Scaling | HPA 1–5 pods, memory 70% |
 
----
+## 📁 Repository Structure
 
-## Diagram Gallery
+```text
+mychart/                              Helm chart incl. vault.yaml + db-service.yaml
+envs/<env>/values.yaml                image tag + NodePort per env
+notification-microservice-applicationset.yaml
+.github/workflows/deploy.yml
+```
 
-Each diagram is an animated SVG in `docs/diagrams/`. The moving dots show data flowing along the arrows. Each one has a short explanation.
+## ⚙️ Environments & Configuration
 
-### 01 · CD lifecycle
-
-![CD lifecycle](docs/diagrams/01-cd-lifecycle.svg)
-
-**What it shows:** The CI repo starts this workflow through the GitHub API. The workflow commits the new image to Git, and Argo CD picks it up.
-
-### 02 · CD steps
-
-![CD steps](docs/diagrams/02-cd-overview.svg)
-
-**What it shows:** Eight steps from dispatch to a verified rollout. Each step is a small action in deploy.yml.
-
-### 03 · Receive inputs
-
-![Receive inputs](docs/diagrams/03-receive-inputs.svg)
-
-**What it shows:** The four inputs: the registry prefix, the image name, the image tag and the environment.
-
-### 04 · Validate inputs
-
-![Validate inputs](docs/diagrams/04-validate-inputs.svg)
-
-**What it shows:** The environment folder and the tag format are checked before anything is edited, so a bad input fails with no commit.
-
-### 05 · Update values.yaml
-
-![Update values.yaml](docs/diagrams/05-update-values.svg)
-
-**What it shows:** sed replaces the repository and tag lines in the environment's values file. The new file is printed in the log.
-
-### 06 · Commit and push
-
-![Commit and push](docs/diagrams/06-commit-and-push.svg)
-
-**What it shows:** Git records the change. A run with no change skips the commit. Pushing to main is what Argo CD watches.
-
-### 07 · Argo CD detects and syncs
-
-![Argo CD detects and syncs](docs/diagrams/07-argocd-detect-sync.svg)
-
-**What it shows:** The ApplicationSet has a git generator on envs/*. Auto sync with prune and self-heal keeps the cluster equal to Git.
-
-### 08 · Helm render
-
-![Helm render](docs/diagrams/08-helm-render.svg)
-
-**What it shows:** The chart and the environment values produce the Kubernetes manifests that Argo CD applies.
-
-### 09 · Rollout
-
-![Rollout](docs/diagrams/09-rollout.svg)
-
-**What it shows:** New pods start with the new image. Old pods are removed only after the new ones are ready. A stuck rollout keeps the old version.
-
-### 10 · Environment promotion
-
-![Environment promotion](docs/diagrams/10-env-promotion.svg)
-
-**What it shows:** The same image moves through functional, regression, integration, UAT and release.
-
-### 11 · Health and rollback
-
-![Health and rollback](docs/diagrams/11-health-and-rollback.svg)
-
-**What it shows:** Liveness restarts a stuck container. Readiness keeps traffic away until the app is ready. Rollback is a git revert.
-
-### 12 · Secrets and access
-
-![Secrets and access](docs/diagrams/12-secrets-and-access.svg)
-
-**What it shows:** The PAT can only start this workflow. Argo CD reads Git with read-only access.
-
----
-
-## Steps
-
-| # | Step | What it does | Tool |
+| Environment | Namespace | NodePort | Sync |
 |---|---|---|---|
-| 1 | Receive inputs | ECRURL, REPO, IMAGE and TEST arrive from the CI repo's dispatch call | workflow_dispatch |
-| 2 | Validate | Checks the environment folder exists and the tag format is right | Shell |
-| 3 | Update values | sed rewrites the image repository and tag in envs/<env>/values.yaml | sed |
-| 4 | Show result | Prints the new values file in the run log | cat |
-| 5 | Commit | Commits the change with a clear message (skips if nothing changed) | git |
-| 6 | Push | Pushes to main, which Argo CD watches | git push |
-| 7 | Argo CD sync | ApplicationSet creates one app per envs/* folder and syncs it | Argo CD (GitOps) |
-| 8 | Helm render | Renders the chart in mychart/ with the environment values | Helm |
-| 9 | Rollout | New pods replace old pods only when they are ready | Kubernetes Deployment |
-| 10 | Promotion | Functional, then regression, integration, UAT and release | Environment folders |
-| 11 | Health and rollback | Probes keep bad pods out of traffic; rollback is a git revert | Liveness and readiness probes, git |
-| 12 | Secrets and access | PAT scoped to this repo, read-only Git access for Argo CD | GitHub PAT, Argo CD |
+| `functional` | notification-functional | 30020 | auto-sync + selfHeal |
+| `integration` | notification-integration | 30021 | auto-sync + selfHeal |
+| `regression` | notification-regression | 30022 | auto-sync + selfHeal |
+| `uat` | notification-uat | 30023 | auto-sync + selfHeal |
+| `release` | notification-release | 30024 | manual sync, selfHeal OFF |
+
+## 🚀 CI/CD & GitOps Flow
+
+![Flow](docs/diagrams/secret-delivery-flow.svg)
+
+Auto-sync + prune + selfHeal for functional/integration/regression/uat; **release is manual-sync with selfHeal off**. `ignoreDifferences` protects Rollouts selectors and HPA replicas from GitOps fights.
+
+## 🔐 Security
+
+Default-deny NetworkPolicy (allows: DNS, Kafka 9094, SMTP 587, Vault 8200, MySQL 3306), ResourceQuota, all secrets from Vault, API key enforced in production mode.
+
+## 📊 Observability
+
+ServiceMonitor on `/metrics`, `/health/live` + `/health/ready` probes, Grafana via kube-prometheus-stack.
+
+## 🏁 Getting Started
+
+```bash
+kubectl apply -f notification-microservice-applicationset.yaml
+kubectl argo rollouts get rollout notification -n notification-functional --watch
+```
+
+## 🏆 Project Highlights
+
+- ⭐ Zero secrets in Git — everything from Vault
+- ⭐ Five environments, one chart, one ApplicationSet
+- ⭐ Blue-green manual promotion, protected release
+- ⭐ Kafka, SMTP and MySQL egress locked down by policy
 
 ---
 
-## Tool Stack
+<div align="center">
 
-| # | Tool | Category | What it does here |
-|---|---|---|---|
-| 1 | **GitHub Actions** | CD orchestration | Runs deploy.yml for each environment |
-| 2 | **GitHub PAT (GH_PAT)** | Access | Lets `FinTech-Notification-CI-Microservice-Project` start this workflow |
-| 3 | **sed** | File editing | Rewrites the image repository and tag |
-| 4 | **Git** | Source of truth | Each deployment is a commit |
-| 5 | **Argo CD** | GitOps CD | Syncs Git to EKS with auto sync and self-heal |
-| 6 | **ApplicationSet** | Argo CD | One app per environment folder |
-| 7 | **Helm** | Templating | Renders the chart with the values |
-| 8 | **Kubernetes (EKS)** | Runtime | Runs the Notification Service pods per environment |
-| 9 | **Liveness + readiness probes** | Health | Restart stuck pods, hold traffic until ready |
+**Part of the FinTech Enterprise Platform** — microservices, GitOps delivery, and a full Kubernetes platform, built end to end.
 
----
-
-## Interview Talking Points
-
-- Git is the source of truth: every deployment is a commit, and rollback is a revert.
-- No manual kubectl changes to the cluster; Argo CD keeps it equal to Git.
-- Least privilege: scoped PAT, read-only Git access for Argo CD.
-- Promotion, not rebuild: the same image moves through each environment.
-
----
-
-## Related Repos
-
-- Companion repo: `FinTech-Notification-CI-Microservice-Project`
-- Ledger service (Java Spring Boot) pipeline: `FinTech-Ledger-CI-MicroService-Project` and `FinTech-Ledger-CD-Microservice-Project`
+</div>
