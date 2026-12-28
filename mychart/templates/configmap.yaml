@@ -22,7 +22,7 @@ data:
     SEND_MAX_ATTEMPTS: "3"
     SEND_RETRY_BASE_MS: "200"
     KAFKA_ENABLED: "false"
-    KAFKA_BROKERS: "b-1.fintechmskcluster.6gsoys.c4.kafka.us-east-1.amazonaws.com:9094,b-2.fintechmskcluster.6gsoys.c4.kafka.us-east-1.amazonaws.com:9094"
+    KAFKA_BROKERS: "b-1.fintechmskcluster.zx4z7v.c4.kafka.us-east-1.amazonaws.com:9094,b-2.fintechmskcluster.zx4z7v.c4.kafka.us-east-1.amazonaws.com:9094"
     KAFKA_GROUP_ID: "notification-service"
     KAFKA_TOPICS: "ledger.transactions,payments.events,fraud.alerts"
     DB_HOST: "mysql-svc"
