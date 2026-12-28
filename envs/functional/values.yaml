@@ -2,7 +2,7 @@
 notification:
   image:
     repository: 503676493911.dkr.ecr.us-east-1.amazonaws.com/fintech-notifications
-    tag: fb-4-30a136bb
+    tag: fb-5-df024245
 notificationSvc:
   ports:
   - nodePort: 30020
