@@ -1,0 +1,11 @@
+# integration environment (namespace: notification-integration)
+notification:
+  image:
+    repository: 503676493911.dkr.ecr.us-east-1.amazonaws.com/fintech-notifications
+    tag: fb-1-00000000
+notificationSvc:
+  ports:
+  - nodePort: 30021
+    port: 8080
+    protocol: TCP
+    targetPort: 8080
